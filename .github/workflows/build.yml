@@ -14,8 +14,32 @@ jobs:
       - name: Unzip project
         run: unzip -o XBBridge.zip -d project
 
-      - name: Fix missing slash typo in XboxSignalingClient.kt
-        run: sed -i 's/xboxlive\.comv5/xboxlive.com\/v5/g' project/XBBridge/app/src/main/java/com/xbbridge/XboxSignalingClient.kt
+      - name: Fix missing slash before v5 across all Kotlin files
+        run: |
+          python3 - <<'EOF'
+          import pathlib, re
+
+          root = pathlib.Path("project/XBBridge/app/src/main/java")
+          for path in root.rglob("*.kt"):
+              text = path.read_text(encoding="utf-8")
+              orig = text
+
+              # Fix direct concatenations and string templates missing '/' before v5
+              text = re.sub(r'\}(v5)', r'}/\1', text)
+              text = re.sub(r'\+\s*"v5', '+ "/v5', text)
+              text = text.replace('xboxlive.comv5', 'xboxlive.com/v5')
+              text = text.replace('"$baseUrl" + "v5', '"$baseUrl" + "/v5')
+              text = text.replace('"$host" + "v5', '"$host" + "/v5')
+              text = re.sub(r'(?<![:/])//v5', '/v5', text)
+
+              if text != orig:
+                  path.write_text(text, encoding="utf-8")
+                  print(f"PATCHED: {path}")
+
+              for i, line in enumerate(text.splitlines(), 1):
+                  if "v5" in line:
+                      print(f"  {path.name}:{i}: {line.strip()}")
+          EOF
 
       - name: Set up Java 17
         uses: actions/setup-java@v4
